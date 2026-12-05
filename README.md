@@ -1,5 +1,14 @@
 # NetSentry-AI
 
+> **In one minute:** An AI-assisted telecom/NOC incident-triage prototype that turns noisy network alerts into correlated incidents, evidence-backed priorities, runbook guidance and human escalation when evidence is insufficient.
+>
+> **Who this is for:** Developers and evaluators exploring network operations, deterministic alert correlation, retrieval-augmented assistance and explainable AI workflows.
+>
+> **Quick start:** Follow the backend and dashboard setup instructions in this README, then use the included deterministic scenarios to explore the incident lifecycle.
+>
+> **Explore:** Use the sections below to understand the project before opening the code or following the setup steps.
+
+
 ## Telecom Network Incident Triage Assistant — PS07
 
 > **From Alert Noise to Actionable Network Intelligence**
