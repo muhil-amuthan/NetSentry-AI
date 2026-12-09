@@ -1825,3 +1825,68 @@ Pytest
 **NetSentry-AI**
 
 ### From Alert Noise to Actionable Network Intelligence.
+
+
+---
+
+# Deployment: Netlify + Railway
+
+NetSentry-AI is split into a static dashboard and a FastAPI service:
+
+- **Netlify** hosts the files in `frontend/`.
+- **Railway** runs the FastAPI application from the repository root.
+
+## 1. Deploy the backend to Railway
+
+1. Push this repository to GitHub (the deployment configuration is on `main`).
+2. Open [Railway](https://railway.app/) and create a project using **Deploy from GitHub repo**.
+3. Select `muhil-amuthan/NetSentry-AI` and the `main` branch.
+4. Keep the service root directory at the repository root. Railway reads `railway.json`, installs `requirements.txt`, and starts Uvicorn using Railway's assigned `PORT`.
+5. In the service's **Variables**, add:
+   - `CORS_ORIGINS` = your Netlify site origin, for example `https://your-site-name.netlify.app`
+   - `GEMINI_API_KEY` = your Google AI Studio key (optional; local retrieval/fallback works without it)
+   - `GEMINI_MODEL_EMBEDDING` = `gemini-embedding-001` (optional)
+   - `GEMINI_MODEL_GENERATION` = `gemini-2.0-flash` (optional)
+6. Generate a public Railway domain under **Settings → Networking → Public Networking**.
+7. Open `https://YOUR-RAILWAY-DOMAIN/api/health`. Continue only when it returns JSON with `"status":"ok"`.
+
+Do not set a custom `PORT`; Railway supplies it automatically.
+
+## 2. Configure the dashboard to use Railway
+
+1. Copy the public Railway HTTPS domain.
+2. Edit `frontend/config.js` on the `main` branch.
+3. Set `window.NETSENTRY_API_BASE` to the Railway origin, with no trailing `/api`. Example:
+
+   ```js
+   window.NETSENTRY_API_BASE = "https://your-service.up.railway.app";
+   ```
+
+4. Commit and push the change.
+
+The frontend data layer prefixes API requests with this origin. Keep the origin only (do not append `/api`).
+
+## 3. Deploy the frontend to Netlify
+
+1. Open [Netlify](https://app.netlify.com/) and choose **Add new site → Import an existing project**.
+2. Connect GitHub and select `muhil-amuthan/NetSentry-AI`.
+3. Select the `main` branch.
+4. Netlify reads `netlify.toml`; the publish directory is `frontend` and no build command is required.
+5. Deploy the site and copy its HTTPS site origin.
+6. Update Railway's `CORS_ORIGINS` variable with the exact Netlify origin (no trailing slash), then redeploy/restart the Railway service.
+
+If you use a custom Netlify domain, add that exact origin to `CORS_ORIGINS` as well. For multiple origins, separate them with commas.
+
+## 4. Verify the deployment
+
+- Railway health: `https://YOUR-RAILWAY-DOMAIN/api/health`
+- Railway API docs: `https://YOUR-RAILWAY-DOMAIN/docs`
+- Netlify dashboard: open your Netlify site and confirm the dashboard loads.
+- In browser developer tools → Network, confirm API requests go to the Railway domain and return successful responses.
+
+## Deployment notes
+
+- The application currently uses an **in-memory state store** for its processed alert/incident snapshot. Railway restarts or redeployments reload the configured demo scenario; this is not durable production incident storage.
+- The bundled runbooks, topology, sample alerts and FAISS assets must remain in the repository because the backend reads them from the project filesystem.
+- Keep `GEMINI_API_KEY` in Railway Variables only. Never commit secrets to GitHub or put them in the Netlify frontend.
+- Netlify and Railway deploy independently. If you change the Railway domain, update `frontend/config.js` and `CORS_ORIGINS` accordingly.
