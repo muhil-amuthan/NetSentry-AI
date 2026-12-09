@@ -18,7 +18,10 @@ VERSION = "0.1.0"
 # Server settings. 0.0.0.0 binds to all interfaces, so the app is reachable
 # both at http://localhost:8000 and from the local network.
 HOST = os.getenv("NETSENTRY_HOST", "0.0.0.0")
-PORT = int(os.getenv("NETSENTRY_PORT", "8000"))
+PORT = int(os.getenv("PORT", os.getenv("NETSENTRY_PORT", "8000")))
+
+# Comma-separated exact origins, e.g. https://your-site.netlify.app
+CORS_ORIGINS = [origin.strip().rstrip("/") for origin in os.getenv("CORS_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080").split(",") if origin.strip()]
 
 # Filesystem locations.
 FRONTEND_DIR = BASE_DIR / "frontend"
