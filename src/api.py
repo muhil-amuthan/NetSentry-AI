@@ -18,7 +18,7 @@ Endpoints:
 from typing import Optional, List, Dict, Any
 
 from fastapi import APIRouter, HTTPException, Query, Body
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.config import APP_NAME, VERSION
 from src.database import get_store, reload_store
@@ -35,13 +35,13 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 class ProcessRequest(BaseModel):
-    scenario: Optional[str] = None
-    alerts: Optional[List[Dict[str, Any]]] = None
+    scenario: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    alerts: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=1000)
 
 
 class AskRequest(BaseModel):
-    question: str
-    incident_id: Optional[str] = None
+    question: str = Field(min_length=1, max_length=4000)
+    incident_id: Optional[str] = Field(default=None, max_length=80)
 
 
 # ---------------------------------------------------------------------------
@@ -52,14 +52,12 @@ class AskRequest(BaseModel):
 def health() -> dict:
     """Health check endpoint used to verify the service is running."""
     store = get_store()
-    # Ensure store initialized so health also reflects readiness
+    # Readiness must fail when the backing state store cannot be queried.
     try:
         stats = store.get_statistics()
-        status = "ok"
-    except Exception:
-        stats = {}
-        status = "ok"
-    return {"status": status, "project": APP_NAME, "version": VERSION, "scenario": stats.get("scenario", "unknown")}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Service is running but not ready") from exc
+    return {"status": "ok", "project": APP_NAME, "version": VERSION, "scenario": stats.get("scenario", "unknown")}
 
 
 @router.get("/api/topology")
@@ -147,10 +145,13 @@ def get_incidents(
 ) -> dict:
     """Return enriched incidents."""
     store = get_store()
-    # If scenario param provided and differs from current, reload?
-    # We do not auto-reload on GET to avoid surprise; instead filter in-memory if scenario != store.scenario
-    # But if scenario param matches a scenario name, we could reload; for now just filter by store's current scenario
-    # To support scenario switching, client should POST /api/process
+    # Scenario selection changes global demo state only through POST /api/process.
+    # Avoid silently mutating application state from a GET request.
+    if scenario and scenario.strip().lower() != str(store.scenario).lower():
+        raise HTTPException(
+            status_code=409,
+            detail=f"Active scenario is '{store.scenario}'. Load another scenario with POST /api/process.",
+        )
     incidents = store.get_incidents(include_alerts=False)
 
     # Apply filters
@@ -201,7 +202,7 @@ def process_alerts_api(payload: ProcessRequest = Body(...)) -> dict:
         for rec in payload.alerts:
             try:
                 # Try to interpret as feed record
-                if isinstance(rec, dict) and "alert_id" in rec or "device_id" in rec or "alert_type" in rec:
+                if isinstance(rec, dict) and any(key in rec for key in ("alert_id", "device_id", "alert_type")):
                     alert = record_to_alert(rec)
                 else:
                     # Try direct Alert model
@@ -209,8 +210,11 @@ def process_alerts_api(payload: ProcessRequest = Body(...)) -> dict:
                 custom_alerts.append(alert)
             except Exception as e:
                 errors.append(str(e))
-        # Replace store state with custom processing
-        # Directly invoke pipeline on custom alerts
+        if errors and not custom_alerts:
+            raise HTTPException(status_code=422, detail={"message": "No valid alerts were supplied", "errors": errors})
+
+        # Replace store state atomically so concurrent API requests never see a
+        # partially rebuilt incident snapshot.
         from src.processor import process_alerts as proc
         from src.scorer import build_candidate_incidents
         processed, p_errs = proc(custom_alerts)
@@ -218,9 +222,6 @@ def process_alerts_api(payload: ProcessRequest = Body(...)) -> dict:
         candidates = build_candidate_incidents(processed)
         # Build views manually but also populate store for further queries
         # Use store's internal logic by swapping raw_alerts
-        store.raw_alerts = custom_alerts
-        store.processed = processed
-        store.candidates = candidates
         # Rebuild views
         from src.priority import score_priority
         from src.runbook_engine import retrieve_runbooks, generate_recommendation
@@ -237,12 +238,17 @@ def process_alerts_api(payload: ProcessRequest = Body(...)) -> dict:
             views[cand.incident_id] = iv
             view_list.append(iv)
         view_list.sort(key=lambda iv: (-iv.priority.score, iv.candidate.incident_id))
-        store.views = views
-        store.view_list = view_list
-        store.scenario = "custom"
         from datetime import datetime, timezone
-        store.last_updated = datetime.now(timezone.utc)
-        store.errors = errors
+        with store._lock:
+            store.raw_alerts = custom_alerts
+            store.processed = processed
+            store.candidates = candidates
+            store.views = views
+            store.view_list = view_list
+            store.scenario = "custom"
+            store.last_updated = datetime.now(timezone.utc)
+            store.errors = errors
+            store._initialized = True
         incidents = store.get_incidents(include_alerts=False)
         return {
             "scenario": "custom",
@@ -328,9 +334,12 @@ def ask_netsentry(payload: AskRequest) -> dict:
     question = payload.question
     if not question or not question.strip():
         raise HTTPException(status_code=400, detail="Question must not be empty")
-    # If incident_id supplied explicitly, prepend to question for context
-    # But handle_ask already extracts incident id from text; we just pass question
-    result = handle_ask(question)
+    # The explicit field must take precedence over relying on users to repeat
+    # an incident ID in natural-language text.
+    contextual_question = question.strip()
+    if payload.incident_id:
+        contextual_question = f"Regarding {payload.incident_id.strip()}: {contextual_question}"
+    result = handle_ask(contextual_question)
     return result
 
 
