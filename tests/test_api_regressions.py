@@ -22,11 +22,11 @@ def test_health_reports_not_ready_when_store_fails(monkeypatch):
 
 def test_ask_uses_explicit_incident_id(monkeypatch):
     captured = {}
-    monkeypatch.setattr(
-        api,
-        "handle_ask",
-        lambda question: captured.setdefault("question", question) or {"answer": "ok"},
-    )
+    def fake_handle_ask(question):
+        captured["question"] = question
+        return {"answer": "ok"}
+
+    monkeypatch.setattr(api, "handle_ask", fake_handle_ask)
 
     result = api.ask_netsentry(
         api.AskRequest(question="What should I check first?", incident_id="INC-0042")
