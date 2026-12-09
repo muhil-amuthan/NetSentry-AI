@@ -12,6 +12,7 @@ The server listens on http://localhost:8000 by default.
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from src import api
@@ -22,6 +23,18 @@ app = FastAPI(
     title=APP_NAME,
     description=APP_DESCRIPTION,
     version=VERSION,
+)
+
+# Allow the separately hosted Netlify dashboard to call this API.
+# Keep the allow-list explicit; configure CORS_ORIGINS on Railway.
+from src.config import CORS_ORIGINS
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 # Register the API routes (defined in src/api.py).
