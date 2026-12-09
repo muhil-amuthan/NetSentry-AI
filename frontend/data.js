@@ -97,7 +97,8 @@
   /* ---------------------------- HELPERS ------------------------------- */
   // Set window.NETSENTRY_API_BASE in config.js when the dashboard and API
   // are deployed on separate hosts. Empty string keeps same-origin local use.
-  const API_BASE = String(global.NETSENTRY_API_BASE || "").replace(/\\/+$/, "");
+  let API_BASE = String(global.NETSENTRY_API_BASE || "");
+  while (API_BASE.endsWith("/")) API_BASE = API_BASE.slice(0, -1);
 
   function apiUrl(url) {
     return API_BASE && url.startsWith("/api/") ? API_BASE + url : url;
