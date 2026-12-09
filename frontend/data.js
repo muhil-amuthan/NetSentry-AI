@@ -95,8 +95,16 @@
   };
 
   /* ---------------------------- HELPERS ------------------------------- */
+  // Set window.NETSENTRY_API_BASE in config.js when the dashboard and API
+  // are deployed on separate hosts. Empty string keeps same-origin local use.
+  const API_BASE = String(global.NETSENTRY_API_BASE || "").replace(/\\/+$/, "");
+
+  function apiUrl(url) {
+    return API_BASE && url.startsWith("/api/") ? API_BASE + url : url;
+  }
+
   async function fetchJson(url, opts) {
-    const res = await fetch(url, opts);
+    const res = await fetch(apiUrl(url), opts);
     if (!res.ok) throw new Error(url + " " + res.status);
     return res.json();
   }
