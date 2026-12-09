@@ -36,7 +36,7 @@ router = APIRouter()
 
 class ProcessRequest(BaseModel):
     scenario: Optional[str] = Field(default=None, min_length=1, max_length=80)
-    alerts: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=1000)
+    alerts: Optional[List[Dict[str, Any]]] = None
 
 
 class AskRequest(BaseModel):
@@ -194,6 +194,8 @@ def process_alerts_api(payload: ProcessRequest = Body(...)) -> dict:
 
     # Custom alerts path
     if payload.alerts is not None:
+        if len(payload.alerts) > 1000:
+            raise HTTPException(status_code=422, detail="A maximum of 1000 alerts can be processed per request.")
         # Process custom alerts (accept feed-format records or Alert dicts)
         from src.models import Alert
         from src.generator import record_to_alert
