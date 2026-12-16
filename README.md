@@ -1,5 +1,11 @@
 # NetSentry-AI
 
+## 🔗 Project Links
+
+- **Live Demo:** Not publicly deployed yet. Use the local setup instructions in this README.
+- **Source Code:** [GitHub Repository](https://github.com/muhil-amuthan/NetSentry-AI)
+- **Portfolio:** [Muhil Amuthan Portfolio](https://muhil-dev.vercel.app)
+
 > **In one minute:** An AI-assisted telecom/NOC incident-triage prototype that turns noisy network alerts into correlated incidents, evidence-backed priorities, runbook guidance and human escalation when evidence is insufficient.
 >
 > **Who this is for:** Developers and evaluators exploring network operations, deterministic alert correlation, retrieval-augmented assistance and explainable AI workflows.
